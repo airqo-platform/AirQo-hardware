@@ -8,7 +8,8 @@ When a newer version meant for this board appears, it:
 1. downloads the `.bin` into the spare app slot;
 2. checks the size and CRC32 against Beacon's record, and discards the download if either differs;
 3. switches slots and restarts into the new version;
-4. keeps the new version only once it reaches Wi-Fi. If it never does, the next restart goes back to the previous one.
+4. keeps the new version only once it reaches the network. If it hasn't within 2 minutes, it restarts, the bootloader
+   goes back to the previous version, and that version is not installed again.
 
 Tested on an ESP32-C3 (4 MB flash) with the Arduino ESP32 core 3.3.
 
@@ -80,10 +81,40 @@ the board compares the two, and a mismatch makes it download again on every chec
  Version 2: downloaded from Beacon and installed over Wi-Fi
 ==============================================
 [status] firmware esp32-ota-sample-2 in app1 | ...
-[boot] this firmware is marked good
+[boot] new firmware: it is kept once it reaches the network
+[wifi] connected, ip 192.168.1.84
+[boot] new firmware reached the network: kept, no rollback
 [ota] up to date (esp32-ota-sample-2)
 ```
-The sizes and checksums above are examples; yours will differ.
+The sizes, checksums and addresses above are examples; yours will differ.
+
+## See the rollback
+
+Build a version that never connects, and publish it as version 3:
+```bash
+arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc --build-property "compiler.cpp.extra_flags=-DOTA_N=3 -DOTA_SIMULATE_BROKEN" --output-dir build/v3 .
+```
+The board installs it like any other. Version 3 never reaches the network, so after 2 minutes it restarts,
+the bootloader starts version 2 again, and version 2 refuses to install version 3 a second time:
+```
+[ota] esp32-ota-sample-2 -> esp32-ota-sample-3 available (...), downloading
+...
+ Built to fail: it never connects, so the board should roll back
+[boot] new firmware: it is kept once it reaches the network
+[wifi] this build simulates broken firmware: not connecting
+[boot] new firmware did not reach the network in time: restarting into the previous version
+...
+ Beacon OTA sample, firmware esp32-ota-sample-2
+[boot] esp32-ota-sample-3 did not reach the network and was rolled back; it won't be installed again
+[ota] latest esp32-ota-sample-3 was rolled back here; staying on esp32-ota-sample-2 until a newer version is published
+```
+Publishing a version 4 is installed as usual.
+
+How it works: the sketch defines `extern "C" bool verifyRollbackLater()` returning `true`, so the ESP32 core
+leaves new firmware on trial instead of marking it good at start. `connectWifi()` marks it good
+(`esp_ota_mark_app_valid_cancel_rollback()`) once it is online. The hook needs C linkage: the core calls it from
+C, and a plain C++ definition is silently ignored. Settings keep the version being tried (`trying`) and one that
+was rolled back (`skip`).
 
 ## Limits of this sample
 

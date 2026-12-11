@@ -18,3 +18,6 @@
 // Only versions whose name starts with this are installed, so the board never
 // installs firmware made for other devices that shares the same type.
 #define VERSION_PREFIX "esp32-ota-sample-"
+
+// Optional: the Preferences namespace that keeps Wi-Fi and the other settings on the board.
+// #define PREFS_NAMESPACE "beacon-ota"
