@@ -1,0 +1,4 @@
+# Local settings (server address, org token)
+config.h
+# arduino-cli --output-dir builds
+build/
